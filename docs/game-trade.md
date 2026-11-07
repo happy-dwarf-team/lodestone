@@ -70,8 +70,8 @@ a game month. The game's own call comes as a month ends and still reads that mon
 session's start month has its call ahead of it: a game loaded on 11 November turns its first link
 as November ends. If a call for an estimate comes before the game's own call in a month, the
 month's turn happens then instead, before the estimate runs, and the game's call turns nothing.
-The node's own values that decide a turn come from its provinces, so they are the same in both
-calls.
+A turn depends on the nodes' own values, which come from their provinces, and an estimate
+changes trade power, not those values, so only the days between the two calls make a difference.
 
 The map draws a route from the curve only, so a reversed curve is the same arrow turned round. A
 path in the data does not always end at the target's location (70 of 159 links do not), so the
