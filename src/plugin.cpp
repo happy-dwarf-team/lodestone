@@ -72,7 +72,8 @@ void turn_links(const anvil::Host& host, int month) {
         g_world->apply_edge(edge, true);
         const int tail = graph.tail(edge);
         const int head = graph.head(edge);
-        host.info("{} {} -> {} (own value {:.3f} and {:.3f}), {} links turned", turned ? "turned" : "back to",
+        host.info("{}.{}: {} {} -> {} (own value {:.3f} and {:.3f}), {} links turned", month / 12, month % 12 + 1,
+                  turned ? "turned" : "back to",
                   g_world->node_name(tail), g_world->node_name(head), static_cast<double>(pull[tail]) / 1000.0,
                   static_cast<double>(pull[head]) / 1000.0, graph.turned_count());
     }
