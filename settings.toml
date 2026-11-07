@@ -1,0 +1,68 @@
+# What the player can change. Every setting applies at the next monthly update.
+[setting.enabled]
+type = "bool"
+default = true
+label = "Turn trade links"
+description = "Off: every turned link goes back to its original direction at the next month, and nothing turns any more."
+restart = false
+
+[setting.flip_ratio]
+type = "float"
+default = 1.5
+min = 1.1
+max = 10.0
+step = 0.1
+label = "Turn a link at this wealth ratio"
+description = "A link turns when its upstream node's own trade value is this many times its downstream node's."
+restart = false
+
+[setting.revert_ratio]
+type = "float"
+default = 1.2
+min = 1.0
+max = 10.0
+step = 0.1
+label = "Turn it back below this ratio"
+description = "A turned link goes back when the ratio falls below this. Keep it under the value above, so a link does not flicker."
+restart = false
+
+[setting.cooldown_months]
+type = "int"
+default = 24
+min = 1
+max = 600
+label = "Months between two turns of a link"
+restart = false
+
+[setting.max_flipped]
+type = "int"
+default = 8
+min = 0
+max = 64
+label = "Most links turned at once"
+restart = false
+
+[setting.max_changes_per_month]
+type = "int"
+default = 1
+min = 1
+max = 16
+label = "Most changes in one month"
+restart = false
+
+[setting.min_value]
+type = "float"
+default = 1.0
+min = 0.0
+max = 100.0
+step = 0.5
+label = "Least own value for a node to count"
+description = "A link turns only when both its nodes have at least this trade value of their own."
+restart = false
+
+[setting.log_flows]
+type = "bool"
+default = false
+label = "Log the value on turned links"
+description = "Writes one line per turned link to anvil.log every month: the value the game moved over it."
+restart = false
