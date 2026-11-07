@@ -5,8 +5,9 @@ An [Anvil](https://github.com/happy-dwarf-team/anvil) plugin for Europa Universa
 game every link points the way its designers drew it. Here a link turns when its upstream node
 is much richer than its downstream one, and turns back when that stops being true.
 
-**Status: a first working version.** It is not released, and its balance has not been played. The
-research behind it is in the lab, in `docs/dynamic-trade-research.md`.
+**Status: a first working version.** It ran 11 years of a vanilla campaign on Steam without a
+crash, with saves and loads. It is not released, its balance has not been played, and it has not
+run on GOG. The research behind it is in the lab, in `docs/dynamic-trade-research.md`.
 
 ## What it does
 
