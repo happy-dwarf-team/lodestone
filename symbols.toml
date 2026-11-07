@@ -3,14 +3,13 @@
 # skips the plugin on any other build. After a change, run the lodestone-check
 # target with EU4_EXE set, once with each build's eu4.exe, and commit symbols.lock.
 #
-# Names are from GOG's eu4.pdb; the Steam addresses were matched to it by code.
 # docs/game-trade.md says what each one does and which offsets stay in the code.
 builds = ["eu4-1.37.5-steam-win64", "eu4-1.37.5.2-gog-win64"]
 
 [symbol.trade_monthly]
 memory = "code"
 signature = "void (void* manager)"
-note = "CTradeManager::MonthlyUpdate; hooked: links turn right before the month moves value over them"
+note = "Monthly update of the trade manager; hooked: links turn right before the month moves value over them"
 bytes = "40 53 57 48 83 EC 38 48 63 51 54 4C 8D 44 24 50"
 build."eu4-1.37.5-steam-win64" = { rva = 0xB4BA90 }
 build."eu4-1.37.5.2-gog-win64" = { rva = 0xB4A270 }
@@ -18,7 +17,7 @@ build."eu4-1.37.5.2-gog-win64" = { rva = 0xB4A270 }
 [symbol.node_add_outgoing]
 memory = "code"
 signature = "void (void* from, void* to)"
-note = "CTradeNodeDefinition::AddOutgoingConnection: appends the link from -> to and adds from to to's incoming list"
+note = "Adds the link from -> to and adds from to the feed list of to"
 bytes = "48 89 5C 24 10 48 89 74 24 18 48 89 7C 24 20 55"
 build."eu4-1.37.5-steam-win64" = { rva = 0xB69CA0 }
 build."eu4-1.37.5.2-gog-win64" = { rva = 0xB68480 }
@@ -26,7 +25,7 @@ build."eu4-1.37.5.2-gog-win64" = { rva = 0xB68480 }
 [symbol.database_update_depth]
 memory = "code"
 signature = "void (void* database)"
-note = "CTradeNodeDatabase::UpdateDepth: recurses over the links, so a cycle overflows the stack"
+note = "Depth of every node; recurses over the links, so a cycle overflows the stack"
 bytes = "48 89 5C 24 10 48 89 74 24 18 57 48 83 EC 40 48 8B F1"
 build."eu4-1.37.5-steam-win64" = { rva = 0xB67D20 }
 build."eu4-1.37.5.2-gog-win64" = { rva = 0xB66500 }
@@ -34,7 +33,7 @@ build."eu4-1.37.5.2-gog-win64" = { rva = 0xB66500 }
 [symbol.database_update_distances]
 memory = "code"
 signature = "void (void* database)"
-note = "CTradeNodeDatabase::UpdateDistances"
+note = "Distances between the nodes"
 bytes = "48 8B C4 48 89 48 08 53 55 56 57 41 54 41 55 41 56"
 build."eu4-1.37.5-steam-win64" = { rva = 0xB67E60 }
 build."eu4-1.37.5.2-gog-win64" = { rva = 0xB66640 }
@@ -42,7 +41,7 @@ build."eu4-1.37.5.2-gog-win64" = { rva = 0xB66640 }
 [symbol.manager_sort_nodes]
 memory = "code"
 signature = "void (void* manager)"
-note = "CTradeManager::SortNodes: by depth, the order the monthly update moves value in"
+note = "Sorts the nodes by depth, the order the monthly update moves value in"
 bytes = "48 89 5C 24 10 48 89 6C 24 18 56 57 41 54 41 56"
 build."eu4-1.37.5-steam-win64" = { rva = 0xB4C490 }
 build."eu4-1.37.5.2-gog-win64" = { rva = 0xB4AC70 }
@@ -50,7 +49,7 @@ build."eu4-1.37.5.2-gog-win64" = { rva = 0xB4AC70 }
 [symbol.trade_node_write]
 memory = "code"
 signature = "void (void* node, void* writer)"
-note = "CTradeNode::WriteMembers; hooked: a save stays valid for the game without Lodestone"
+note = "Writes one node into a save; hooked: a save stays valid for the game without Lodestone"
 bytes = "48 89 5C 24 10 48 89 74 24 18 48 89 7C 24 20 55"
 build."eu4-1.37.5-steam-win64" = { rva = 0xB5A5B0 }
 build."eu4-1.37.5.2-gog-win64" = { rva = 0xB58D90 }
@@ -58,7 +57,7 @@ build."eu4-1.37.5.2-gog-win64" = { rva = 0xB58D90 }
 [symbol.fixed_vector_resize]
 memory = "code"
 signature = "void (void* vector, unsigned long long size)"
-note = "std::vector<CFixedPoint>::resize"
+note = "Resizes a vector of fixed points"
 bytes = "48 89 5C 24 08 48 89 74 24 10 57 48 83 EC 20 48 8B 71 08"
 build."eu4-1.37.5-steam-win64" = { rva = 0x418CE0 }
 build."eu4-1.37.5.2-gog-win64" = { rva = 0x418BB0 }
@@ -66,7 +65,7 @@ build."eu4-1.37.5.2-gog-win64" = { rva = 0x418BB0 }
 [symbol.map_clear_trade_routes]
 memory = "code"
 signature = "void (void* map)"
-note = "CEU3GraphicalMap::ClearTradeRouteObjects: the next map update builds them from the links"
+note = "Clears the trade route objects of the map; the next map update builds them from the links"
 bytes = "48 89 74 24 10 57 48 83 EC 20 48 8B F9 48 8B 89 B8 04 00 00"
 build."eu4-1.37.5-steam-win64" = { rva = 0x10AF9E0 }
 build."eu4-1.37.5.2-gog-win64" = { rva = 0x10AE1E0 }
@@ -77,7 +76,7 @@ values.root = { at = 3, rip_relative = 7 }
 values.idler = { at = 10, size = 4 }
 values.view = { at = 17, size = 4 }
 values.map = { at = 24, size = 4 }
-note = "MapRandomizeTrade: root -> session -> view -> graphical map"
+note = "Map randomizer, trade: root -> session -> view -> graphical map"
 
 [symbol.routes_clear_site.build."eu4-1.37.5-steam-win64"]
 rva = 0x8BDCB7
@@ -90,7 +89,7 @@ bytes = "48 8B 05 0A 6E A6 01 48 8B 88 00 1E 00 00 48 8B 89 28 03 00 00 48 8B 89
 [symbol.depth_update_site]
 memory = "code"
 values.database = { at = 3, rip_relative = 7 }
-note = "MapRandomizeTrade: the trade node database, for UpdateDepth"
+note = "Map randomizer, trade: the trade node database"
 
 [symbol.depth_update_site.build."eu4-1.37.5-steam-win64"]
 rva = 0x8BDCDD
@@ -103,7 +102,7 @@ bytes = "48 8B 0D AC 2D B5 01"
 [symbol.sort_nodes_site]
 memory = "code"
 values.manager = { at = 3, size = 4 }
-note = "MapRandomizeTrade: root -> trade manager, for SortNodes"
+note = "Map randomizer, trade: root -> trade manager"
 
 [symbol.sort_nodes_site.build."eu4-1.37.5-steam-win64"]
 rva = 0x8BDD05
