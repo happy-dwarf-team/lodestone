@@ -66,7 +66,11 @@ Links are not in a save, but what each node received is, one entry per link with
 value. A save therefore says which way every link pointed in its last month. At a session's start
 Lodestone reads the links from the data, works out the turned ones from those entries and applies
 them without touching the merchants' indices, which the save holds in the same `Graph::outgoing`
-order.
+order, apart from the ones the last section sets back to 0.
+
+Lodestone stays out of ironman, multiplayer and a hosted game with no other player yet. The last
+one is not in anvil-game's flag: a player who joins gets the data's links, so a host alone must not
+turn any.
 
 A game reset builds the database anew from the files, so a new session starts from the data's links,
 and no pointer of an old session stays valid.

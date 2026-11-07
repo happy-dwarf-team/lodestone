@@ -50,6 +50,11 @@ std::optional<int> month_number() {
 // what failed may be half done, so nothing more should touch it.
 void give_up(const anvil::Host& host, const char* where, const char* what) {
     host.error("{}: {}; no more links turn in this session", where, what);
+    try {
+        if (g_world) g_world->clear_routes();
+    } catch (const std::exception&) {
+        host.error("could not clear the map's trade routes");
+    }
     g_world.reset();
 }
 
@@ -96,7 +101,11 @@ void on_trade_monthly(void* manager) noexcept {
         }
     }
     g_monthly.next(manager);
-    if (g_world && cfg::log_flows.get()) log_flows(host);
+    try {
+        if (g_world && cfg::log_flows.get()) log_flows(host);
+    } catch (const std::exception& e) {
+        host.warn("flow log: {}", e.what());
+    }
 }
 
 // A save is written on the main thread, so the node is back before anything
@@ -176,11 +185,11 @@ struct Lodestone : anvil::Plugin {
             const auto* session = static_cast<const AnvilGameSession*>(payload);
             g_world.reset();  // the definitions of the old session are gone
             if (session->change != ANVIL_GAME_SESSION_STARTED) return;
-            if (session->ironman || session->multiplayer) {
-                host.info("stays out of an ironman or multiplayer session");
-                return;
-            }
             try {
+                if (session->ironman || session->multiplayer || lodestone::in_hosted_session(g_game)) {
+                    host.info("stays out of an ironman or multiplayer session");
+                    return;
+                }
                 start_session(host);
             } catch (const std::exception& e) {
                 give_up(host, "session start", e.what());

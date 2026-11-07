@@ -34,6 +34,9 @@ constexpr std::size_t kDefIndex = 0xD8;          // int
 constexpr std::size_t kDefIsEnd = 0xE5;          // bool
 
 constexpr std::size_t kLinkSize = 0x78;
+constexpr std::size_t kIdlerSessionSlot = 0x80;  // in the session owner's vtable: returns the session
+constexpr std::size_t kSessionIsDummy = 0x55;    // bool: single player's stand-in session
+
 constexpr std::size_t kLinkTarget = 0x30;
 constexpr std::size_t kLinkIndex = 0x38;
 constexpr std::size_t kLinkPath = 0x40;          // list of provinces: head, tail, count
@@ -81,6 +84,16 @@ void reverse_curve(char* link) {
 
 }  // namespace
 
+bool in_hosted_session(const GameAddresses& game) {
+    if (*game.root == nullptr) return false;
+    char* owner = at<char*>(static_cast<char*>(*game.root), game.idler);
+    if (owner == nullptr) return false;
+    using GetSession = char* (*)(void*);
+    const auto get_session = reinterpret_cast<GetSession>(at<void*>(at<char*>(owner, 0), kIdlerSessionSlot));
+    const char* session = get_session(owner);
+    return session != nullptr && at<std::uint8_t>(session, kSessionIsDummy) == 0;
+}
+
 TradeWorld::TradeWorld(const GameAddresses& game) : game_(game) {}
 
 char* TradeWorld::manager() const { return static_cast<char*>(*game_.root) + game_.manager; }
@@ -108,6 +121,7 @@ bool TradeWorld::read_topology() {
         char* def = definition(i);
         for (std::size_t l = 0; l < link_count(def); ++l) {
             const char* target = at<char*>(link_at(def, l), kLinkTarget);
+            if (target == nullptr) return false;
             const int to = at<int>(target, kDefIndex);
             if (to < 1 || to >= count) return false;
             graph.add_edge(i, to);
@@ -258,7 +272,10 @@ void TradeWorld::refresh() {
     game_.update_depth(*game_.database);
     game_.update_distances(*game_.database);
     game_.sort_nodes(manager());
+    clear_routes();
+}
 
+void TradeWorld::clear_routes() {
     // The route objects point into the link arrays, so they must go now, before
     // the next frame draws them. The map builds them again when it finds none.
     char* idler = at<char*>(static_cast<char*>(*game_.root), game_.idler);

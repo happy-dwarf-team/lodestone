@@ -32,7 +32,7 @@ first remaining link.
 ## Modes and saves
 
 - Single-player only. `affects_gameplay = true`, so Anvil suspends Lodestone in ironman and
-  multiplayer, and Lodestone stays out of those sessions.
+  multiplayer. Lodestone also stays out of a hosted game with no other player yet.
 - It adds no game files, so it does not change the game's checksum.
 - A save needs nothing extra: the game already writes which node pushed value to which, and
   Lodestone reads the turned links from that when the save loads.
@@ -58,6 +58,10 @@ first remaining link.
 | `max_changes_per_month` | 1 | Most changes in one month |
 | `min_value` | 1.0 | Least own value for a node to count |
 | `log_flows` | off | One line per turned link in `anvil.log` each month |
+
+## Requirements
+
+EU4 1.37.5 (Steam, or GOG 1.37.5.2) and Anvil 1.13.0 or newer.
 
 ## Building
 

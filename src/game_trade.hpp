@@ -29,6 +29,11 @@ struct GameAddresses {
     void (*resize_values)(void* vector, unsigned long long size) = nullptr;
 };
 
+// True if the game runs a real multiplayer session, also one with no other
+// player yet: the flag anvil-game reports stays off for a host alone, and a
+// player who joins later gets the save and the data's links.
+bool in_hosted_session(const GameAddresses& game);
+
 // One campaign's view of the nodes. Definitions live as long as the session:
 // a game reset builds the database anew from the files, so nothing here
 // outlives a session.
@@ -58,6 +63,9 @@ public:
     // After a batch of apply_edge: the end flags, the depths and the node order
     // the monthly update runs in, the distances, and the map's trade route objects.
     void refresh();
+
+    // Only the map's route objects, for when applying links failed half way.
+    void clear_routes();
 
     // The steering arrays to match the links, after links came from a save.
     void size_steering();

@@ -106,6 +106,14 @@ void a_nearly_empty_node_has_no_say() {
     check(g.plan(pull, Rule{}, 0, true).empty(), "a ratio of 10 means nothing against a value of 0.1");
 }
 
+void a_turned_link_goes_back_when_its_rich_end_dies() {
+    Graph g = diamond();
+    g.set_turned(0, true, 0);
+    const std::array<std::int64_t, 4> pull{0, 1000, 1000, 1000};
+    const auto back = g.plan(pull, Rule{}, 100, true);
+    check(back.size() == 1 && back[0] == 0, "a value of 0 is below any ratio");
+}
+
 void limit_of_turned_links() {
     Graph g = diamond();
     Rule rule;
@@ -151,6 +159,7 @@ int main() {
     a_month_of_changes_stays_acyclic();
     hysteresis_and_cooldown();
     a_nearly_empty_node_has_no_say();
+    a_turned_link_goes_back_when_its_rich_end_dies();
     limit_of_turned_links();
     off_switch_returns_every_link();
     outgoing_order_depends_only_on_the_set();

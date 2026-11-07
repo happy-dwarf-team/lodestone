@@ -99,10 +99,12 @@ std::vector<int> Graph::plan(std::span<const std::int64_t> pull, const Rule& rul
         const std::int64_t b = pull[static_cast<std::size_t>(e.to)];
         const std::int64_t least = std::max<std::int64_t>(rule.min_value, 1);
         if (!e.turned && (a < least || b < least)) continue;
-        if (a <= 0 || b <= 0) continue;  // no ratio; a turned link waits for one
+        if (b <= 0) continue;  // no ratio; a turned link waits for one
         const double ratio = static_cast<double>(a) / static_cast<double>(b);
         if (!e.turned && ratio >= rule.flip_ratio) candidates.push_back({ratio, id});
-        if (e.turned && ratio < rule.revert_ratio) candidates.push_back({rule.revert_ratio / ratio, id});
+        // A node that lost all its value counts as 1/1000, the game's smallest number.
+        if (e.turned && ratio < rule.revert_ratio)
+            candidates.push_back({rule.revert_ratio * static_cast<double>(b) / static_cast<double>(std::max<std::int64_t>(a, 1)), id});
     }
     std::stable_sort(candidates.begin(), candidates.end(),
                      [](const Candidate& x, const Candidate& y) { return x.score > y.score; });

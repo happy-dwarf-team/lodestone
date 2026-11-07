@@ -4,13 +4,14 @@ version = "0.0.0"         # release-please sets it in each release pull request
 authors = ["Happy Dwarf Team"]
 description = "Trade links turn during a campaign: the richer end of a link starts to pull trade toward itself."
 api = 2
-anvil = ">=1.7.0"          # the first Anvil that reads `builds` in symbols.toml
+anvil = ">=1.13.0"         # the version it was tested on
 entry = "lodestone.dll"
 phase = "main"
 symbols = "symbols.toml"   # the game build comes from here
 settings = "settings.toml"
 # It changes the direction trade value flows in, so it changes the simulation.
-# Anvil suspends it in ironman and multiplayer; there is no opt-in.
+# Anvil suspends it in ironman and multiplayer; there is no opt-in. It also stays
+# out of a hosted session with no other player yet, which Anvil does not count.
 affects_gameplay = true
 
 # Tells when a session starts and whether it is ironman or multiplayer.
