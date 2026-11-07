@@ -27,6 +27,26 @@ struct Rule {
     std::int64_t min_value = 1000;  // in the game's 1/1000: below this a node has no say
 };
 
+// Lets links turn at most once per game month. The trade manager's monthly
+// update is a plain function that other code may call too, for example to
+// estimate a month's trade, so a call is not a new month. The game's own call
+// still reads the date of the month that ends, so a session starts the gate
+// one month before its start month: that month's update is still ahead.
+class MonthGate {
+public:
+    explicit MonthGate(int last_open_month) : last_(last_open_month) {}
+
+    // True the first time it sees a month after the last one it opened.
+    bool open(int month) {
+        if (month <= last_) return false;
+        last_ = month;
+        return true;
+    }
+
+private:
+    int last_;
+};
+
 class Graph {
 public:
     explicit Graph(int nodes) : nodes_(nodes), data_out_(static_cast<std::size_t>(nodes), 0) {}

@@ -33,6 +33,24 @@ received, whatever the value.
 
 The list of ends is filled from the `end` flags only when it is empty.
 
+In more detail, from the disassembly of the update on the Steam build, it runs in this order:
+
+1. It zeroes two per-node counters and counts the guns of the fleets on privateering and on trade
+   protection missions into them.
+2. It updates the trading posts downstream of each node.
+3. It clears every node (the step that sizes the arrays above).
+4. It updates every node: the value from its provinces, the trade power of provinces, fleets and
+   caravans, and the links the countries have discovered.
+5. It walks trade power upstream from the ends, recursively.
+6. It finishes every node in depth order: steering, retention and the push of value down the links.
+7. It pays every node's income: the countries' trade income and privateers' spoils, which arrive
+   with the next payment, an opinion malus toward privateers and the income text on the map.
+
+The game calls it once a month, from its monthly update, before the provinces and the countries.
+Running it again leaves no stale state, because step 3 clears what the last run left. Step 7 is
+different: a second run pays income a second time, so code that calls the update for an estimate
+has to keep step 7 from paying.
+
 ## What a turn does
 
 Lodestone turns links at the start of the monthly update, so the month runs on the new links and
@@ -43,8 +61,17 @@ the sizes above come right by themselves.
 3. The old link leaves its node, and that node leaves the other's feed list.
 4. Both nodes' links go in `Graph::outgoing` order, and the merchants' indices follow their links.
    A merchant whose link left the node steers down the first link.
-5. Once for the month: the `end` flags from the links, the list of ends emptied, the depths, the
+5. Once for the changes: the `end` flags from the links, the list of ends emptied, the depths, the
    distances, the sorted nodes, and the map's route objects cleared.
+
+The monthly update is a plain function, and other code may call it outside the month's tick, for
+example to estimate a month's trade for a tooltip. Lodestone turns links only on the first call in
+a game month. The game's own call comes as a month ends and still reads that month's date, so a
+session's start month has its call ahead of it: a game loaded on 11 November turns its first link
+as November ends. If a call for an estimate comes before the game's own call in a month, the
+month's turn happens then instead, before the estimate runs, and the game's call turns nothing.
+The node's own values that decide a turn come from its provinces, so they are the same in both
+calls.
 
 The map draws a route from the curve only, so a reversed curve is the same arrow turned round. A
 path in the data does not always end at the target's location (70 of 159 links do not), so the

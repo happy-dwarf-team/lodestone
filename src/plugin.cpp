@@ -26,6 +26,7 @@ anvil::HookOf<sym::trade_monthly> g_monthly;
 anvil::HookOf<sym::trade_node_write> g_node_write;
 GameAddresses g_game;
 std::unique_ptr<TradeWorld> g_world;  // set while a session runs that may turn links
+lodestone::MonthGate g_gate{0};        // set again at each session's start
 const AnvilGameService* g_service = nullptr;
 
 lodestone::Rule read_rule() {
@@ -95,7 +96,10 @@ void on_trade_monthly(void* manager) noexcept {
     const anvil::Host host;
     if (g_world) {
         try {
-            if (const auto month = month_number()) turn_links(host, *month);
+            // Other code may call the monthly update for an estimate: only the
+            // first call in a game month turns links.
+            const auto month = month_number();
+            if (month && g_gate.open(*month)) turn_links(host, *month);
         } catch (const std::exception& e) {
             give_up(host, "monthly update", e.what());
         }
@@ -124,6 +128,12 @@ void on_trade_node_write(void* node, void* writer) noexcept {
 }
 
 void start_session(const anvil::Host& host) {
+    const auto month = month_number();
+    if (!month) {
+        host.error("no game date; Lodestone stays out of this session");
+        return;
+    }
+    g_gate = lodestone::MonthGate(*month - 1);  // this month's update is still ahead
     auto world = std::make_unique<TradeWorld>(g_game);
     if (!world->read_topology()) {
         host.error("the trade nodes do not look as expected; Lodestone stays out of this session");

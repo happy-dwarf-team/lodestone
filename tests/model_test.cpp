@@ -3,6 +3,7 @@
 
 #include <array>
 #include <cstdio>
+#include <span>
 
 using namespace lodestone;
 
@@ -114,6 +115,45 @@ void a_turned_link_goes_back_when_its_rich_end_dies() {
     check(back.size() == 1 && back[0] == 0, "a value of 0 is below any ratio");
 }
 
+// Two links that may turn on their own: 0 -> 1 and 2 -> 3, each richer at the
+// tail. 4 is the end, and 0 and 2 keep their link to it.
+Graph two_chains() {
+    Graph g(5);
+    g.add_edge(0, 1);
+    g.add_edge(1, 4);
+    g.add_edge(0, 4);
+    g.add_edge(2, 3);
+    g.add_edge(3, 4);
+    g.add_edge(2, 4);
+    return g;
+}
+
+// What the monthly hook does on one call.
+int one_call(Graph& g, MonthGate& gate, std::span<const std::int64_t> pull, int month) {
+    if (!gate.open(month)) return 0;
+    const auto changes = g.plan(pull, Rule{}, month, true);
+    for (const int change : changes) g.set_turned(change, !g.edges()[static_cast<std::size_t>(change)].turned, month);
+    return static_cast<int>(changes.size());
+}
+
+void links_turn_once_a_month() {
+    const std::array<std::int64_t, 5> pull{3000, 1000, 3000, 1000, 1000};
+    Graph g = two_chains();
+    MonthGate gate(9);  // a session that starts in month 10
+    check(one_call(g, gate, pull, 9) == 0, "a month the gate opened stays closed");
+    check(one_call(g, gate, pull, 10) == 1, "the first call of a month turns a link");
+    check(one_call(g, gate, pull, 10) == 0, "a second call in the same month turns nothing");
+    check(g.turned_count() == 1, "one link a month, however often the update runs");
+    check(one_call(g, gate, pull, 11) == 1, "the next month turns the other link");
+    check(one_call(g, gate, pull, 10) == 0, "an earlier month does not open the gate");
+
+    Graph free = two_chains();
+    for (int call = 0; call < 2; ++call) {
+        for (const int change : free.plan(pull, Rule{}, 10, true)) free.set_turned(change, true, 10);
+    }
+    check(free.turned_count() == 2, "without the gate the limit holds per call only");
+}
+
 void limit_of_turned_links() {
     Graph g = diamond();
     Rule rule;
@@ -160,6 +200,7 @@ int main() {
     hysteresis_and_cooldown();
     a_nearly_empty_node_has_no_say();
     a_turned_link_goes_back_when_its_rich_end_dies();
+    links_turn_once_a_month();
     limit_of_turned_links();
     off_switch_returns_every_link();
     outgoing_order_depends_only_on_the_set();
