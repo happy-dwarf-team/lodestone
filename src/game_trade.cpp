@@ -8,11 +8,12 @@ namespace lodestone {
 
 namespace {
 
-// Layouts of 1.37.5, the same on Steam and GOG (names from GOG's eu4.pdb). See
-// docs/game-trade.md.
+// Layouts of 1.37.5, the same on Steam and GOG. See docs/game-trade.md.
 constexpr std::size_t kNodeSize = 0x138;
 constexpr std::size_t kNodePowers = 0x18;        // array of kPowerSize
 constexpr std::size_t kNodePowerCount = 0x24;    // int
+constexpr std::size_t kNodeSteerValues = 0x88;   // vector of fixed points, one per link
+constexpr std::size_t kNodeIndex = 0x120;        // int
 constexpr std::size_t kNodeDefinition = 0xA8;
 constexpr std::size_t kNodeLocalValue = 0xB4;    // fixed point, 1/1000
 constexpr std::size_t kNodeIncoming = 0xF0;      // vector of kIncomingSize
@@ -266,6 +267,63 @@ void TradeWorld::refresh() {
     if (view == nullptr) return;
     char* map = at<char*>(view, game_.map);
     if (map != nullptr) game_.clear_routes(map);
+}
+
+void TradeWorld::size_steering() {
+    for (int i = 1; i < static_cast<int>(definitions_.size()); ++i)
+        game_.resize_values(node(i) + kNodeSteerValues, link_count(definition(i)));
+}
+
+void TradeWorld::fit_steering() {
+    for (int i = 1; i < static_cast<int>(definitions_.size()); ++i) {
+        char* n = node(i);
+        char* powers = at<char*>(n, kNodePowers);
+        const int count = at<int>(n, kNodePowerCount);
+        const auto links = static_cast<int>(link_count(definition(i)));
+        for (int p = 0; p < count; ++p) {
+            int& steer = at<int>(powers + static_cast<std::size_t>(p) * kPowerSize, kPowerSteerTo);
+            if (steer >= links) steer = 0;
+        }
+    }
+}
+
+TradeWorld::SavedNode TradeWorld::take_for_save(void* game_node) {
+    SavedNode saved;
+    char* n = static_cast<char*>(game_node);
+    const int index = at<int>(n, kNodeIndex);
+    if (index < 1 || index >= static_cast<int>(definitions_.size())) return saved;
+    const int data_links = graph_.data_links(index);
+    bool same = static_cast<int>(link_count(definition(index))) == data_links;
+    for (const int edge : graph_.outgoing(index)) same = same && !graph_.edges()[static_cast<std::size_t>(edge)].turned;
+    if (same) return saved;
+
+    saved.node = n;
+    char* powers = at<char*>(n, kNodePowers);
+    const int count = at<int>(n, kNodePowerCount);
+    for (int p = 0; p < count; ++p) {
+        int& steer = at<int>(powers + static_cast<std::size_t>(p) * kPowerSize, kPowerSteerTo);
+        if (steer >= data_links) {
+            saved.steering.emplace_back(&steer, steer);
+            steer = 0;
+        }
+    }
+    auto& values = at<Vector>(n, kNodeSteerValues);
+    saved.values = {values.begin, values.end, values.capacity};
+    const int share = data_links > 0 ? 1000 / data_links : 0;  // the game's fixed point: an even split
+    saved.shaped_values.assign(static_cast<std::size_t>(data_links), share);
+    values.begin = reinterpret_cast<char*>(saved.shaped_values.data());
+    values.end = values.begin + saved.shaped_values.size() * sizeof(int);
+    values.capacity = values.end;
+    return saved;
+}
+
+void TradeWorld::undo_save(SavedNode& saved) {
+    if (saved.node == nullptr) return;
+    for (const auto& [steer, value] : saved.steering) *steer = value;
+    auto& values = at<Vector>(saved.node, kNodeSteerValues);
+    values.begin = saved.values[0];
+    values.end = saved.values[1];
+    values.capacity = saved.values[2];
 }
 
 std::int64_t TradeWorld::value_on(int edge) const {

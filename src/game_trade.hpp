@@ -4,6 +4,7 @@
 
 #include "model.hpp"
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <string>
@@ -25,6 +26,7 @@ struct GameAddresses {
     void (*update_distances)(void* database) = nullptr;
     void (*sort_nodes)(void* manager) = nullptr;
     void (*clear_routes)(void* map) = nullptr;
+    void (*resize_values)(void* vector, unsigned long long size) = nullptr;
 };
 
 // One campaign's view of the nodes. Definitions live as long as the session:
@@ -56,6 +58,27 @@ public:
     // After a batch of apply_edge: the end flags, the depths and the node order
     // the monthly update runs in, the distances, and the map's trade route objects.
     void refresh();
+
+    // The steering arrays to match the links, after links came from a save.
+    void size_steering();
+
+    // A merchant whose index does not fit the node's links goes to the first
+    // one. For a save loaded without applying its turned links.
+    void fit_steering();
+
+    // What the game should write for a node so that the game can load the
+    // save without Lodestone: one steering value per link of the data, and no
+    // merchant index past those links. The game's window for a node reads a
+    // merchant's link without a bounds check, so an index past the end is a
+    // crash there. take_for_save changes the node and undo_save puts it back.
+    struct SavedNode {
+        char* node = nullptr;
+        std::vector<std::pair<int*, int>> steering;
+        std::array<char*, 3> values{};
+        std::vector<int> shaped_values;
+    };
+    SavedNode take_for_save(void* node);
+    static void undo_save(SavedNode& saved);
 
     // The value the game moved over `edge` in the last monthly update.
     std::int64_t value_on(int edge) const;

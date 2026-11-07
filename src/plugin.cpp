@@ -23,6 +23,7 @@ using lodestone::TradeWorld;
 
 // On the game's main thread: the session event and the monthly update both run there.
 anvil::HookOf<sym::trade_monthly> g_monthly;
+anvil::HookOf<sym::trade_node_write> g_node_write;
 GameAddresses g_game;
 std::unique_ptr<TradeWorld> g_world;  // set while a session runs that may turn links
 const AnvilGameService* g_service = nullptr;
@@ -98,6 +99,21 @@ void on_trade_monthly(void* manager) noexcept {
     if (g_world && cfg::log_flows.get()) log_flows(host);
 }
 
+// A save is written on the main thread, so the node is back before anything
+// else reads it.
+void on_trade_node_write(void* node, void* writer) noexcept {
+    TradeWorld::SavedNode saved;
+    if (g_world) {
+        try {
+            saved = g_world->take_for_save(node);
+        } catch (const std::exception& e) {
+            anvil::Host{}.error("save: {}", e.what());
+        }
+    }
+    g_node_write.next(node, writer);
+    TradeWorld::undo_save(saved);
+}
+
 void start_session(const anvil::Host& host) {
     auto world = std::make_unique<TradeWorld>(g_game);
     if (!world->read_topology()) {
@@ -111,6 +127,7 @@ void start_session(const anvil::Host& host) {
     if (!cfg::enabled.get()) {
         // Off is off: a save's turned links stay in the data's direction.
         world->graph() = data;
+        world->fit_steering();
         g_world = std::move(world);
         return;
     }
@@ -130,6 +147,7 @@ void start_session(const anvil::Host& host) {
             world->apply_edge(edge, false);
         }
         world->refresh();
+        world->size_steering();
     }
     g_world = std::move(world);
 }
@@ -150,8 +168,10 @@ struct Lodestone : anvil::Plugin {
         g_game.update_distances = host.function(sym::database_update_distances);
         g_game.sort_nodes = host.function(sym::manager_sort_nodes);
         g_game.clear_routes = host.function(sym::map_clear_trade_routes);
+        g_game.resize_values = host.function(sym::fixed_vector_resize);
 
         host.hook(g_monthly, sym::trade_monthly, on_trade_monthly);
+        host.hook(g_node_write, sym::trade_node_write, on_trade_node_write);
         host.subscribe(ANVIL_GAME_EVENT_SESSION, [host](std::string_view, const void* payload) {
             const auto* session = static_cast<const AnvilGameSession*>(payload);
             g_world.reset();  // the definitions of the old session are gone

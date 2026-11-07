@@ -37,6 +37,9 @@ public:
     const std::vector<Edge>& edges() const { return edges_; }
     int turned_count() const;
 
+    // The links `node` has in the game's data.
+    int data_links(int node) const { return data_out_[static_cast<std::size_t>(node)]; }
+
     int tail(int edge) const;
     int head(int edge) const;
 
@@ -50,8 +53,10 @@ public:
     // recurses over the links without a guard: a cycle overflows its stack.
     bool acyclic() const;
 
-    // True if changing `edge` keeps the graph sound: no cycle, and no node that
-    // has links in the data ends up with none.
+    // True if changing `edge` keeps the graph sound: no cycle, no node that has
+    // links in the data ends up with none, and an end of the data stays an end.
+    // The last rule keeps saves loadable without Lodestone: without links the
+    // game has nothing a merchant at such a node could steer down.
     bool can_change(int edge) const;
 
     void set_turned(int edge, bool turned, int month);

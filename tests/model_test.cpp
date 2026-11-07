@@ -27,6 +27,17 @@ Graph diamond() {
     return g;
 }
 
+// The diamond's middle nodes have a second way out, and 3 is no longer the end.
+Graph wide_diamond() {
+    Graph g(5);
+    g.add_edge(0, 1);
+    g.add_edge(1, 3);
+    g.add_edge(0, 2);
+    g.add_edge(2, 3);
+    g.add_edge(3, 4);
+    return g;
+}
+
 void turns_toward_the_richer_end() {
     Graph g = diamond();
     const std::array<std::int64_t, 4> pull{1000, 2000, 1000, 1000};
@@ -51,6 +62,14 @@ void keeps_every_node_with_links_linked() {
     g.add_edge(0, 1);
     const int only = g.add_edge(1, 2);
     check(!g.can_change(only), "node 1 would lose its only link");
+}
+
+void an_end_stays_an_end() {
+    Graph g(3);
+    g.add_edge(0, 1);
+    const int to_end = g.add_edge(0, 2);
+    g.add_edge(1, 2);
+    check(!g.can_change(to_end), "the end 2 would gain a link");
 }
 
 void a_month_of_changes_stays_acyclic() {
@@ -104,14 +123,14 @@ void off_switch_returns_every_link() {
 }
 
 void outgoing_order_depends_only_on_the_set() {
-    Graph a = diamond();
+    Graph a = wide_diamond();
     a.set_turned(3, true, 0);  // 3 -> 2
     a.set_turned(1, true, 0);  // 3 -> 1
-    Graph b = diamond();
+    Graph b = wide_diamond();
     b.set_turned(1, true, 5);
     b.set_turned(3, true, 7);
     check(a.outgoing(3) == b.outgoing(3), "the order of the turns does not show");
-    check(a.outgoing(3) == std::vector<int>({1, 3}), "turned links come by edge id");
+    check(a.outgoing(3) == std::vector<int>({4, 1, 3}), "the data's links first, then turned ones by edge id");
 }
 
 void restores_from_a_save() {
@@ -128,6 +147,7 @@ int main() {
     turns_toward_the_richer_end();
     no_cycles();
     keeps_every_node_with_links_linked();
+    an_end_stays_an_end();
     a_month_of_changes_stays_acyclic();
     hysteresis_and_cooldown();
     a_nearly_empty_node_has_no_say();

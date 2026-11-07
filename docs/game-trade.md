@@ -1,71 +1,87 @@
 # The game's trade links, as Lodestone uses them
 
-All of this is for EU4 1.37.5. Names come from `eu4.pdb` of the GOG build; addresses of the
-Steam build were matched to it by code. Offsets are the same on both builds unless a line says
-otherwise. `symbols.toml` holds what differs by build, and `src/game_trade.cpp` holds the rest.
+All of this is for EU4 1.37.5. The names below are our own. Offsets are the same on the Steam and
+the GOG build unless a line says otherwise. `symbols.toml` holds what differs by build, and
+`src/game_trade.cpp` holds the rest.
 
 ## Layout
 
-- **Definitions** (`CTradeNodeDefinition`, 0xE8 bytes) live in `CTradeNodeDatabase`. A definition
-  has `_IncomingLinks` at +0x80 (vector of pointers), `_OutGoingLinks` at +0x98 (vector of
-  `STradeNodeOutGoingLink`), `_nIndex` at +0xD8, `_nDepth` at +0xE0 and `_bIsEndNode` at +0xE5.
-- **A link** (`STradeNodeOutGoingLink`, 0x78 bytes) has its key (the target's name) at +0x10,
-  `_pDefinition` at +0x30, `_nIndex` at +0x38, `_Path` at +0x40 (doubly linked list of provinces:
-  head, tail, count), `_RouteCurveControlPoints` at +0x58 and `_vDistance` at +0x70.
-- **Nodes** (`CTradeNode`, 0x138 bytes) sit in `CTradeManager._Nodes`, at their index. A node has
-  the countries' `CTradePower` array at +0x10, `_OutgoingDiscovered` at +0x70, `_SteerPower` at
-  +0x88, `_pDefinition` at +0xA8, `_vLocalValue` at +0xB4 and `_Incoming` at +0xF0.
-- **A country's power** (`CTradePower`, 0xC0 bytes) holds `_nSteerTo` at +0xA8: an index into the
-  node's links. Merchants keep no other copy of it.
-- **The manager** (`CTradeManager`, at root+0x2198) has `_DepthSortedNodes` at +0x28 and `_Ends`
-  at +0x70.
+- **A node's definition** (0xE8 bytes) lives in the trade node database. It has the list of nodes
+  that feed it at +0x80, its links at +0x98, its index at +0xD8, its depth at +0xE0 and the `end`
+  flag from the data at +0xE5.
+- **A link** (0x78 bytes) has its key (the target's name) at +0x10, the target at +0x30, its index
+  at +0x38, its path at +0x40 (a doubly linked list of provinces: head, tail, count), the curve the
+  map draws at +0x58 and its distance at +0x70.
+- **A node's running state** (0x138 bytes) sits in an array in the trade manager, at the node's
+  index. It has the countries' entries at +0x10, the flags of the links someone has discovered at
+  +0x70, the steering share of each link at +0x88, the definition at +0xA8, the node's own value at
+  +0xB4 and what it received last month at +0xF0.
+- **A country's entry** (0xC0 bytes) holds the merchant's link at +0xA8, as an index into the node's
+  links. Nothing else keeps a copy of it.
+- **The trade manager** lies in the game's root object. It has the nodes sorted by depth at +0x28
+  and the list of ends at +0x70.
 
 Index 0 is the game's null node; real nodes start at 1.
 
 ## What a month does
 
-`CTradeManager::MonthlyUpdate` clears every node, which also sizes `_SteerPower` and
-`_OutgoingDiscovered` from the definition's links. It then runs `CTradeNode::MonthlyUpdate`,
-walks trade power upstream from the ends, and runs `CTradeNode::MonthlyUpdateFinalize` in depth
-order, so a node has received all its value before it pushes on. `PushValue` appends one
-`CIncomingValue` to the target per link, whatever the value.
+The trade manager's monthly update clears every node, which also sizes the steering shares and the
+discovered flags from the definition's links. It then updates each node, walks trade power
+upstream from the ends, and finishes the nodes in depth order, so a node has received all its value
+before it pushes on. A node pushes once per link and adds one line to the target's list of what it
+received, whatever the value.
 
-`_Ends` is filled from `_bIsEndNode` only when it is empty.
+The list of ends is filled from the `end` flags only when it is empty.
 
 ## What a turn does
 
-Lodestone turns links at the start of `MonthlyUpdate`, so the month runs on the new links and
+Lodestone turns links at the start of the monthly update, so the month runs on the new links and
 the sizes above come right by themselves.
 
-1. `AddOutgoingConnection(to, from)` adds the new link and `to` to `from`'s incoming list.
+1. The game's own call adds the new link and the node to the other node's feed list.
 2. The new link takes the old link's path, curve and distance, and walks them the other way.
-3. The old link leaves `from`'s links, and `from` leaves `to`'s incoming list.
-4. Both nodes' links go in `Graph::outgoing` order, and `_nSteerTo` follows its link. A merchant
-   whose link left the node steers down the first link.
-5. Once for the month: `_bIsEndNode` from the links, `_Ends` emptied, `UpdateDepth`,
-   `UpdateDistances`, `SortNodes`, and `ClearTradeRouteObjects`.
+3. The old link leaves its node, and that node leaves the other's feed list.
+4. Both nodes' links go in `Graph::outgoing` order, and the merchants' indices follow their links.
+   A merchant whose link left the node steers down the first link.
+5. Once for the month: the `end` flags from the links, the list of ends emptied, the depths, the
+   distances, the sorted nodes, and the map's route objects cleared.
 
 The map draws a route from the curve only, so a reversed curve is the same arrow turned round. A
 path in the data does not always end at the target's location (70 of 159 links do not), so the
 reversed path is the same list of provinces walked the other way, not a route of its own.
 
-`CTradeRouteObject` keeps a pointer into a link array, so the objects must go in the same step as
-the links. `CEU3GraphicalMap::UpdateTradeRoutes` builds them again when it finds none. `MapRandomizeTrade`
-uses the same order of calls.
+A route object keeps a pointer into a link array, so the objects must go in the same step as the
+links. The map builds them again when it finds none. The game's map randomizer makes the same calls
+in the same order.
 
-`CTradeNodeDefinition::UpdateDepth` and `CTradeNode::FindNodeDownStream` recurse over the links
-with no guard, so a cycle overflows the stack. `Graph::can_change` refuses any change that makes
-one.
+The game recurses over the links with no guard when it computes depths and when it searches
+downstream, so a cycle overflows the stack. `Graph::can_change` refuses any change that makes one.
+
+An end of the data never gains a link: a merchant at an end has no link to steer down in the base
+game, and a save has to stay valid there.
 
 ## Saves and sessions
 
-Links are not in a save, but `incoming` is, one entry per link with `from` and the value. A save
-therefore says which way every link pointed in its last month. At a session's start Lodestone
-reads the links from the data, works out the turned ones from `_Incoming` and applies them
-without touching `_nSteerTo`, which the save holds in the same `Graph::outgoing` order.
+Links are not in a save, but what each node received is, one entry per link with the source and the
+value. A save therefore says which way every link pointed in its last month. At a session's start
+Lodestone reads the links from the data, works out the turned ones from those entries and applies
+them without touching the merchants' indices, which the save holds in the same `Graph::outgoing`
+order.
 
-`CEU4Application::ResetGame` builds the database anew from the files, so a new session starts from
-the data's links, and no pointer of an old session stays valid.
+A game reset builds the database anew from the files, so a new session starts from the data's links,
+and no pointer of an old session stays valid.
 
-A save loads without Lodestone. `CalculateSteering` sends an index past the end of the links back
-to 0, and the first monthly update sizes the arrays from the data's links.
+## A save without Lodestone
+
+A save made with Lodestone has to load in the game without it. Most of that is free: the first
+monthly update sizes the arrays from the data's links. One thing is not. The game's window for a
+trade node reads the player's merchant link with no bounds check, and only the monthly update
+brings an index past the end back to 0. A node that gained links can hold such an index.
+
+So Lodestone hooks the writing of a node. For a node whose links differ from the data it writes:
+
+- no merchant index past the data's links: those merchants are written on link 0;
+- one steering share per link of the data, an even split that the next month recomputes.
+
+The node is put back right after, on the main thread. The price: a merchant on a link the node
+only has while it is turned comes back on the first link after a load.

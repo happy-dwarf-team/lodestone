@@ -67,6 +67,7 @@ bool Graph::can_change(int edge) const {
     if (has_edge_between(e.from, e.to, edge)) return false;
     const int t = tail(edge);
     if (outgoing(t).size() == 1 && data_out_[static_cast<std::size_t>(t)] > 0) return false;
+    if (data_out_[static_cast<std::size_t>(head(edge))] == 0) return false;
     Graph copy = *this;
     copy.edges_[static_cast<std::size_t>(edge)].turned = !e.turned;
     return copy.acyclic();

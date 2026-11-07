@@ -18,7 +18,8 @@ run on GOG. The research behind it is in the lab, in `docs/dynamic-trade-researc
 - A node with less than 1 ducat of its own value has no say.
 - By default at most one link changes in a month, a link changes at most once in 24 months, and at
   most 8 links are turned at once.
-- A link that would make a loop, or leave a node with no way out, does not turn.
+- A link that would make a loop, leave a node with no way out, or give an end node of the base
+  game a way out, does not turn.
 - The game does the rest: value, steering, merchants, the AI, the map's arrows and the node window
   all read the same links.
 
@@ -36,7 +37,8 @@ first remaining link.
 - A save needs nothing extra: the game already writes which node pushed value to which, and
   Lodestone reads the turned links from that when the save loads.
 - A save made with Lodestone loads without it. Links are then back to the base game's, and a
-  merchant may steer down another link than before.
+  merchant may steer down another link than before. A merchant on a link that only exists while it
+  is turned comes back on the node's first link after any load.
 
 ## Turning it off
 
