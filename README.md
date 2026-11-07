@@ -24,6 +24,18 @@ The research behind it is in the lab, in `docs/dynamic-trade-research.md`.
 - The game does the rest: value, steering, merchants, the AI, the map's arrows and the node window
   all read the same links.
 
+## The income estimate (experimental, off by default)
+
+With **Real income in the fleet mission lists** on, the tooltip of a node in a fleet's Protect
+Trade and Privateer lists shows your whole monthly trade income and privateer spoils without and
+with that fleet there. The game's own number looks at the hovered node alone. Lodestone gets its
+number from two runs of the game's monthly trade update: one with the fleet on the mission, one
+without. Nobody is paid during these runs and links do not turn in them. Afterwards the trade nodes' values
+are put back as they were.
+
+This is a port of Accurate Trade Estimates from
+[europagiga](https://gitlab.com/gugepingping/europagiga) by guge, under its MIT license.
+
 ## What it does not do
 
 There is one network for all goods, and nodes stay where the game has them. A merchant always
@@ -59,6 +71,7 @@ first remaining link.
 | `max_changes_per_month` | 1 | Most changes in one month |
 | `min_value` | 1.0 | Least own value for a node to count |
 | `log_flows` | off | One line per turned link in `anvil.log` each month |
+| `estimates` | off | The income estimate above |
 
 ## Requirements
 
@@ -79,4 +92,5 @@ cmake --build build --config Release --target lodestone-check
 
 ## License
 
-[MIT](LICENSE). Not affiliated with Paradox Interactive.
+[MIT](LICENSE). The income estimate is a port of europagiga's Accurate Trade Estimates
+(MIT, guge). Not affiliated with Paradox Interactive.

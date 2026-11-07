@@ -2,7 +2,7 @@
 
 All of this is for EU4 1.37.5. The names below are our own. Offsets are the same on the Steam and
 the GOG build unless a line says otherwise. `symbols.toml` holds what differs by build, and
-`src/game_trade.cpp` holds the rest.
+`src/game_trade.cpp` holds the rest, and `src/game_estimate.cpp` the estimate's.
 
 ## Layout
 
@@ -86,6 +86,60 @@ downstream, so a cycle overflows the stack. `Graph::can_change` refuses any chan
 
 An end of the data never gains a link: a merchant at an end has no link to steer down in the base
 game, and a save has to stay valid there.
+
+## The income estimate
+
+The layouts and steps here come from europagiga's Accurate Trade Estimates (MIT), which is for
+Steam. We checked the paying step against the disassembly, and found the GOG addresses: the row's
+tooltip, the node's update and the paying step disassemble the same on both builds apart from
+addresses.
+
+The tooltip of a row in a fleet's Protect Trade or Privateer list asks the node for the income
+before and after the fleet's power. The node answers from itself alone: it ignores what happens
+downstream, collectors, steering and spoils. Lodestone answers instead with two runs of the
+monthly update:
+
+1. The fleet carries a stand-in mission to the hovered node, of the list's kind. The update counts
+   it there as it counts a real fleet, and its own mission drops out. Its time in port starts
+   today for the run, because a fleet long in port has no power and one sent out is at sea.
+2. The fleet as it is.
+
+Step 7 of the update, the paying step, is replaced during both runs by its arithmetic alone: the
+income of each country in each node and the privateers' spoils, written to the same fields the
+window reads, with no payment, no opinion change and no text on the map. The function that adds
+income to a country's next payment is hooked as well, and pays nothing during the runs.
+
+Before the first run Lodestone copies the nodes' running state: the node array, each node's
+country entries, steering shares and received values. After the second it writes back the values,
+if the runs left every one of those buffers where it was. The state is then what the month's
+update left, as if nobody had asked. Without that step, the original's, it is today's recompute.
+
+Only values go back, never containers. The update rebuilds two containers in each country entry
+(`+0x60` and `+0x78`: two pointers and a size each) and two vectors in each node (`+0x28` and
+`+0x70`) in new heap buffers. Writing their old pointers back hands the game buffers it has freed,
+and the next update frees them again: the game exits with no crash report at the second estimate.
+Those fields stay as the runs left them. A changed value elsewhere that looks like a heap pointer
+(aligned, near the node array, not two ints with a low 0) blocks the whole put back, unless it
+points into one of the buffers above both before and after; the state is then today's recompute.
+
+The log line of each estimate has a hash of the values (without those containers) before, after
+the runs and now, and the offsets that changed. In the lab's test the hash after the put back was
+the hash before at every estimate, the first after a load included.
+
+The runs go through the update's entry, so Lodestone's own hook sees them. It passes them on
+without turning links and without counting them for the month's gate. Results are kept per fleet,
+node and list for the day.
+
+The runs may write outside the nodes too: the guns counted in step 1, the trading posts of step 2,
+anything else the update keeps in countries or fleets. Those are recomputed by the next month's
+update, but code that reads them between two months may see today's values after an estimate.
+
+So an estimate is not free of side effects. In the lab's pair (the same 1444 save and seed, with and
+without hovering two rows on the 14th of three months) the random stream, every link turned and
+every trade node in the save of 1 January 1445 were the same, but one country's transfer-home
+bonus was not (0.100 without hovering, 0.000 with). The game recomputes that bonus every day from
+the trade data. It probably reads the containers the put back leaves as the runs rebuilt them. The
+setting stays off by default and the plugin single-player.
 
 ## Saves and sessions
 

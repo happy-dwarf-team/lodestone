@@ -66,3 +66,10 @@ default = false
 label = "Log the value on turned links"
 description = "Writes one line per turned link to anvil.log every month: the value the game moved over it."
 restart = false
+
+[setting.estimates]
+type = "bool"
+default = false
+label = "Real income in the fleet mission lists"
+description = "Experimental. The tooltip of a node in the Protect Trade and Privateer lists shows your whole monthly trade income without and with the fleet, from two runs of the game's trade update."
+restart = false

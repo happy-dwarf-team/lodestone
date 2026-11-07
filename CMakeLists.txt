@@ -14,7 +14,7 @@ FetchContent_MakeAvailable(anvil_sdk)
 # Reads plugin.toml, runs `anvil gen` on symbols.toml and settings.toml, builds
 # the DLL and lays out build/plugin/<id>/. Adds <project>-check and, with
 # -DEU4_DIR=<game folder>, <project>-deploy.
-anvil_add_plugin(${PROJECT_NAME} SOURCES src/plugin.cpp src/game_trade.cpp src/model.cpp)
+anvil_add_plugin(${PROJECT_NAME} SOURCES src/plugin.cpp src/game_trade.cpp src/game_estimate.cpp src/model.cpp)
 
 # The graph's rules need no game, so they are tested on every build.
 enable_testing()
@@ -22,6 +22,12 @@ add_executable(lodestone_model_test tests/model_test.cpp src/model.cpp)
 target_include_directories(lodestone_model_test PRIVATE src)
 target_compile_features(lodestone_model_test PRIVATE cxx_std_20)
 add_test(NAME model COMMAND lodestone_model_test)
+
+# The estimate's paying step, on a node built in memory.
+add_executable(lodestone_estimate_test tests/estimate_test.cpp src/game_estimate.cpp)
+target_include_directories(lodestone_estimate_test PRIVATE src)
+target_compile_features(lodestone_estimate_test PRIVATE cxx_std_20)
+add_test(NAME estimate COMMAND lodestone_estimate_test)
 
 # The licence asks to go with every copy: the release zip and the Workshop mod are
 # this folder.

@@ -1,10 +1,12 @@
 // Lodestone: trade links that turn during a campaign. A hook on the trade
 // manager's monthly update turns links right before the game moves the month's
-// value over them; the session event restores a save's links. See README.md and
-// docs/game-trade.md.
+// value over them; the session event restores a save's links. Optionally the
+// tooltip of the fleet mission lists shows the real change in income, from two
+// runs of the same update (game_estimate.hpp). See README.md and docs/game-trade.md.
 #include <anvil/anvil.hpp>
 #include <anvil/anvil_game.h>
 
+#include "game_estimate.hpp"
 #include "game_trade.hpp"
 #include "settings.gen.hpp"
 #include "symbols.gen.hpp"
@@ -28,6 +30,16 @@ GameAddresses g_game;
 std::unique_ptr<TradeWorld> g_world;  // set while a session runs that may turn links
 lodestone::MonthGate g_gate{0};        // set again at each session's start
 const AnvilGameService* g_service = nullptr;
+
+// The estimate, on a build that has its code. It runs only while g_world is
+// set, so in the same sessions as the turns.
+anvil::HookOf<sym::trade_row_tooltip> g_row_tooltip;
+anvil::HookOf<sym::trade_estimate> g_estimate;
+anvil::HookOf<sym::trade_node_income> g_node_income;
+anvil::HookOf<sym::add_delayed_income> g_delayed_income;
+std::unique_ptr<lodestone::TradeEstimator> g_estimator;
+
+bool estimating() { return g_estimator && g_estimator->running(); }
 
 lodestone::Rule read_rule() {
     lodestone::Rule rule;
@@ -95,6 +107,11 @@ void log_flows(const anvil::Host& host) {
 // it sets up a new game, before any session: g_world is empty then.
 void on_trade_monthly(void* manager) noexcept {
     const anvil::Host host;
+    if (estimating()) {
+        // Our own run for an estimate: it is not the month's update.
+        g_monthly.next(manager);
+        return;
+    }
     if (g_world) {
         try {
             // Other code may call the monthly update for an estimate: only the
@@ -111,6 +128,53 @@ void on_trade_monthly(void* manager) noexcept {
     } catch (const std::exception& e) {
         host.warn("flow log: {}", e.what());
     }
+}
+
+void* on_row_tooltip(void* row, void* out, void* gui) noexcept {
+    void* const previous = g_estimator->row();
+    g_estimator->set_row(row);
+    void* const result = g_row_tooltip.next(row, out, gui);
+    g_estimator->set_row(previous);
+    return result;
+}
+
+int* on_estimate(void* node, int* out, unsigned long long tag, int* power, std::uint8_t steers) noexcept {
+    if (g_world && cfg::estimates.get() && g_estimator->row() != nullptr && !g_estimator->running()) {
+        int before = 0;
+        int after = 0;
+        const std::uint64_t hash = g_estimator->state_hash();
+        if (g_estimator->estimate(node, tag, before, after)) {
+            if (!g_estimator->last_cached()) {
+                const int index = lodestone::TradeEstimator::node_index(node);
+                const std::uint64_t hash_after = g_estimator->state_hash();
+                try {
+                    anvil::Host{}.info("estimate {} {}: {:.3f} -> {:.3f} ({:+.3f} a month), {:.1f} ms, trade state {}, hash {:016X}, after the runs {:016X}, now {:016X}; changed: {}",
+                                       g_world->node_name(index), g_estimator->privateer() ? "privateer" : "protect",
+                                       before / 1000.0, after / 1000.0, (after - before) / 1000.0, g_estimator->last_ms(),
+                                       g_estimator->restored() ? "put back" : "recomputed", hash,
+                                       g_estimator->hash_after_runs(), hash_after, g_estimator->last_diff());
+                } catch (const std::exception&) {
+                }
+            }
+            out[0] = before;
+            out[1] = after;
+            return out;
+        }
+    }
+    return g_estimate.next(node, out, tag, power, steers);
+}
+
+void on_node_income(void* node) noexcept {
+    if (estimating()) {
+        g_estimator->income_without_payouts(node);
+        return;
+    }
+    g_node_income.next(node);
+}
+
+void on_delayed_income(void* country, int type, int* amount) noexcept {
+    if (estimating()) return;  // nobody is paid during our runs
+    g_delayed_income.next(country, type, amount);
 }
 
 // A save is written on the main thread, so the node is back before anything
@@ -135,6 +199,7 @@ void start_session(const anvil::Host& host) {
         return;
     }
     g_gate = lodestone::MonthGate(*month - 1);  // this month's update is still ahead
+    if (g_estimator) g_estimator->clear();
     auto world = std::make_unique<TradeWorld>(g_game);
     if (!world->read_topology()) {
         host.error("the trade nodes do not look as expected; Lodestone stays out of this session");
@@ -192,6 +257,26 @@ struct Lodestone : anvil::Plugin {
 
         host.hook(g_monthly, sym::trade_monthly, on_trade_monthly);
         host.hook(g_node_write, sym::trade_node_write, on_trade_node_write);
+
+        if (host.present(sym::trade_estimate)) {
+            lodestone::EstimateAddresses estimate;
+            estimate.root = g_game.root;
+            estimate.manager = g_game.manager;
+            estimate.date = static_cast<std::size_t>(host.value(sym::date_site, "date"));
+            estimate.monthly = host.function(sym::trade_monthly);
+            estimate.value_modifier = host.function(sym::trade_value_modifier);
+            estimate.unit_from_handle = host.function(sym::unit_from_handle);
+            estimate.pirates = reinterpret_cast<const int*>(host.game().image_base + host.value(sym::pirates_site, "pirates"));
+            estimate.spoils_share =
+                reinterpret_cast<const int*>(host.game().image_base + host.value(sym::spoils_share_site, "spoils_share"));
+            g_estimator = std::make_unique<lodestone::TradeEstimator>(estimate);
+            host.hook(g_row_tooltip, sym::trade_row_tooltip, on_row_tooltip);
+            host.hook(g_estimate, sym::trade_estimate, on_estimate);
+            host.hook(g_node_income, sym::trade_node_income, on_node_income);
+            host.hook(g_delayed_income, sym::add_delayed_income, on_delayed_income);
+        } else {
+            host.info("no income estimate on this build");
+        }
         host.subscribe(ANVIL_GAME_EVENT_SESSION, [host](std::string_view, const void* payload) {
             const auto* session = static_cast<const AnvilGameSession*>(payload);
             g_world.reset();  // the definitions of the old session are gone

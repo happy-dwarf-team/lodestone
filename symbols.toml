@@ -111,3 +111,94 @@ bytes = "48 81 C1 98 21 00 00"
 [symbol.sort_nodes_site.build."eu4-1.37.5.2-gog-win64"]
 rva = 0x8BCF35
 bytes = "48 81 C1 98 21 00 00"
+
+# --- The income estimate for the fleet mission lists (src/game_estimate.cpp) ---
+# Ported from europagiga (MIT), which is Steam-only. The GOG addresses are ours: the
+# functions below disassemble the same on both builds apart from addresses.
+
+[symbol.trade_row_tooltip]
+memory = "code"
+signature = "void* (void* row, void* out, void* gui)"
+note = "Tooltip of a row in the Protect Trade and Privateer lists; hooked: gives the fleet to the estimate"
+bytes = "4C 89 44 24 18 48 89 54 24 10 55 53 56 57 41 54"
+build."eu4-1.37.5-steam-win64" = { rva = 0x141A740 }
+build."eu4-1.37.5.2-gog-win64" = { rva = 0x14146E0 }
+
+[symbol.trade_estimate]
+memory = "code"
+signature = "int* (void* node, int* out, unsigned long long tag, int* power, uint8_t steers)"
+note = "The node's own estimate of income before and after more power; hooked: answered from two monthly updates"
+bytes = "48 89 5C 24 10 48 89 6C 24 18 48 89 74 24 20 57"
+build."eu4-1.37.5-steam-win64" = { rva = 0xB56260 }
+build."eu4-1.37.5.2-gog-win64" = { rva = 0xB54A40 }
+
+[symbol.trade_node_income]
+memory = "code"
+signature = "void (void* node)"
+note = "The monthly update's paying step for one node; hooked: pays nothing during an estimate"
+bytes = "48 89 4C 24 08 55 53 56 57 41 54 41 55 41 56 41 57"
+build."eu4-1.37.5-steam-win64" = { rva = 0xB584F0 }
+build."eu4-1.37.5.2-gog-win64" = { rva = 0xB56CD0 }
+
+[symbol.add_delayed_income]
+memory = "code"
+signature = "void (void* country, int type, int* amount)"
+note = "Adds income to a country's next payment; hooked: swallowed during an estimate, as a safety net"
+bytes = "48 89 5C 24 10 55 56 57 48 83 EC 30 49 8B F0"
+build."eu4-1.37.5-steam-win64" = { rva = 0x338A90 }
+build."eu4-1.37.5.2-gog-win64" = { rva = 0x338960 }
+
+[symbol.trade_value_modifier]
+memory = "code"
+signature = "int* (void* node, int* out, unsigned long long tag)"
+note = "A country's trade efficiency in a node, 1000 + bonus"
+bytes = "48 89 5C 24 10 48 89 6C 24 18 56 57 41 56"
+build."eu4-1.37.5-steam-win64" = { rva = 0xB58C10 }
+build."eu4-1.37.5.2-gog-win64" = { rva = 0xB573F0 }
+
+[symbol.unit_from_handle]
+memory = "code"
+signature = "void* (void* handle)"
+note = "A unit from its handle, as the row's tooltip finds the fleet"
+bytes = "44 8B 09 41 81 F9 68 12 00 00"
+build."eu4-1.37.5-steam-win64" = { rva = 0x14CF730 }
+build."eu4-1.37.5.2-gog-win64" = { rva = 0x14C92A0 }
+
+[symbol.spoils_share_site]
+memory = "code"
+values.spoils_share = { at = 2, rip_relative = 6 }
+note = "Paying step: the privateers' share of the pirates' income"
+
+[symbol.spoils_share_site.build."eu4-1.37.5-steam-win64"]
+rva = 0xB5851D
+bytes = "8B 35 1D 6D 7E 01"
+
+[symbol.spoils_share_site.build."eu4-1.37.5.2-gog-win64"]
+rva = 0xB56CFD
+bytes = "8B 35 DD C3 7C 01"
+
+[symbol.pirates_site]
+memory = "code"
+values.pirates = { at = 2, rip_relative = 6 }
+note = "Paying step: the pirates' country index"
+
+[symbol.pirates_site.build."eu4-1.37.5-steam-win64"]
+rva = 0xB586E4
+bytes = "3B 05 EE 51 7E 01"
+
+[symbol.pirates_site.build."eu4-1.37.5.2-gog-win64"]
+rva = 0xB56EC4
+bytes = "3B 05 8E A8 7C 01"
+
+[symbol.date_site]
+memory = "code"
+values.date = { at = 9, size = 4 }
+note = "Top bar: the game state's current date"
+
+[symbol.date_site.build."eu4-1.37.5-steam-win64"]
+rva = 0x14321FC
+bytes = "48 8B 05 75 DC F0 00 8B 98 D0 1D 00 00"
+
+[symbol.date_site.build."eu4-1.37.5.2-gog-win64"]
+rva = 0x142C19C
+bytes = "48 8B 05 55 7B EF 00 8B 98 D0 1D 00 00"
