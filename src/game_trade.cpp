@@ -99,6 +99,7 @@ bool TradeWorld::read_topology() {
     for (int i = 0; i < count; ++i) {
         char* def = at<char*>(node(i), kNodeDefinition);
         if (def == nullptr) return false;
+        if (i > 0 && at<int>(def, kDefIndex) != i) return false;
         definitions_[static_cast<std::size_t>(i)] = def;
     }
     Graph graph(count);

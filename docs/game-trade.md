@@ -45,6 +45,10 @@ the sizes above come right by themselves.
 5. Once for the month: `_bIsEndNode` from the links, `_Ends` emptied, `UpdateDepth`,
    `UpdateDistances`, `SortNodes`, and `ClearTradeRouteObjects`.
 
+The map draws a route from the curve only, so a reversed curve is the same arrow turned round. A
+path in the data does not always end at the target's location (70 of 159 links do not), so the
+reversed path is the same list of provinces walked the other way, not a route of its own.
+
 `CTradeRouteObject` keeps a pointer into a link array, so the objects must go in the same step as
 the links. `CEU3GraphicalMap::UpdateTradeRoutes` builds them again when it finds none. `MapRandomizeTrade`
 uses the same order of calls.
