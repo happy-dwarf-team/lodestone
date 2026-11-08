@@ -20,6 +20,9 @@ struct EstimateAddresses {
     void (*monthly)(void* manager) = nullptr;  // the game's entry, through every hook on it
     int* (*value_modifier)(void* node, int* out, unsigned long long tag) = nullptr;
     void* (*unit_from_handle)(void* handle) = nullptr;
+    // The monthly clear of a country entry: it frees the entry's transfer lists
+    // with the game's own allocator.
+    void (*entry_clear)(void* entry) = nullptr;
     const int* pirates = nullptr;       // the pirates' country index
     const int* spoils_share = nullptr;  // privateers' share of the pirates' money, 1/1000
 };
@@ -60,9 +63,10 @@ public:
 
     static int node_index(const void* node);
 
-    // A hash of the values in the nodes' running state: the node array, each
-    // node's country entries, steering shares and received values, without the
-    // containers the update rebuilds in new buffers. Equal before and after an
+    // A hash of the values in the trade state the update writes: the node
+    // array, each node's country entries, steering shares and received values,
+    // the manager's per-node gun counts and per-country downstream flags, and
+    // the contents, not the addresses, of the containers the update fills again. Equal before and after an
     // estimate when the estimate leaves the values as it found them.
     std::uint64_t state_hash() const;
     // Whether the last estimate put the state back as it found it. Without that
@@ -75,6 +79,10 @@ public:
     // What the runs changed in the state's values: offsets in a node and in a country
     // entry, and bytes in the vectors.
     const std::string& last_diff() const { return last_diff_; }
+
+    // The kinds of container the update empties and fills again.
+    static constexpr int kVector = 0;
+    static constexpr int kList = 1;
 
 private:
     friend struct TradeEstimatorProbe;  // tests/estimate_test.cpp
@@ -93,8 +101,33 @@ private:
     struct Snapshot {
         std::vector<std::pair<std::uintptr_t, std::size_t>> regions;
         std::vector<unsigned char> bytes;
+        struct Container {
+            std::uintptr_t header;
+            int kind;
+            std::size_t offset;  // into contents
+            std::size_t length;
+        };
+        std::vector<Container> containers;
+        std::vector<unsigned char> contents;
     };
-    // Each region's stride: a node, a country entry, or 0 for a vector's elements.
+    // Every container the update fills again: where its header is, and its kind.
+    std::vector<std::pair<std::uintptr_t, int>> containers() const;
+    // The country entries' transfer lists. The update frees them and builds them
+    // again, so for the runs they are taken out of the entries, as they are, and
+    // after the runs either they go back and the lists the runs built are freed,
+    // or (`old` false) they are freed and the runs' lists stay.
+    struct Lists {
+        std::uintptr_t entry;
+        unsigned char headers[0x30];
+    };
+    std::vector<std::uintptr_t> entries() const;
+    std::vector<Lists> take_lists();
+    void give_back_lists(const std::vector<Lists>& saved, bool old);
+    bool free_lists(const unsigned char* headers) const;
+    // How many containers kept the contents the runs left.
+    int put_back_containers(const Snapshot& snapshot);
+    // Each region's stride: a node, a country entry, an incoming value, or 1 for
+    // plain values that hold no pointer.
     std::vector<std::pair<std::uintptr_t, std::size_t>> state_regions(std::vector<std::size_t>* strides = nullptr) const;
     Snapshot take_state() const;
     bool put_back(const Snapshot& snapshot);

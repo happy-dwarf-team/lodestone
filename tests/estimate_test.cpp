@@ -13,6 +13,16 @@ namespace {
 
 int g_failures = 0;
 int g_modifier_calls = 0;
+std::vector<void*> g_freed;  // list heads the stand-in for the game's clear was given
+
+// The game's monthly clear of an entry, as far as the lists go: it frees them.
+void clear_entry(void* entry) {
+    auto* e = static_cast<unsigned char*>(entry);
+    for (std::size_t list : {0x60, 0x78}) {
+        if (void* head = *reinterpret_cast<void**>(e + list)) g_freed.push_back(head);
+        std::memset(e + list, 0, 0x18);
+    }
+}
 
 void check(bool ok, const char* what) {
     if (!ok) {
@@ -116,34 +126,128 @@ void TradeEstimatorProbe::run() {
     EstimateAddresses game;
     game.root = &root;
     game.manager = 0x40;
+    game.entry_clear = &clear_entry;
     TradeEstimator e(game);
 
-    std::vector<unsigned char> old_buffer(0x20), new_buffer(0x20);
+    // A list element: 0xC bytes of value, previous, next, deleted flag.
+    auto element = [](std::vector<unsigned char>& memory, int value, unsigned char* next) {
+        memory.assign(0x28, 0);
+        at<int>(memory.data(), 0x8) = value;
+        at<unsigned char*>(memory.data(), 0x18) = next;
+        return memory.data();
+    };
+    std::vector<unsigned char> old_second, old_first, new_second, new_first;
     unsigned char* entry = entries[1].data() + 0xC0;
-    at<unsigned char*>(entry, 0x60) = old_buffer.data();
+    at<unsigned char*>(entry, 0x60) = element(old_first, 11, element(old_second, 12, nullptr));
     at<int>(entry, 0x34) = 500;
+    // A vector of a node: begin, end, capacity end.
+    std::vector<unsigned char> old_items{1, 2, 3}, new_items(8, 9);
+    unsigned char* node0 = nodes.data();
+    at<unsigned char*>(node0, 0x70) = old_items.data();
+    at<unsigned char*>(node0, 0x78) = old_items.data() + 3;
+    at<unsigned char*>(node0, 0x80) = old_items.data() + 3;
 
     const std::uint64_t before = e.state_hash();
     TradeEstimator::Snapshot saved = e.take_state();
-    // What a run does: new values and a container rebuilt in a new buffer.
+    // What a run does: new values, a list built again of new elements, a
+    // vector filled again in a new buffer.
     at<int>(entry, 0x34) = 900;
     at<int>(nodes.data() + 0x138, 0xB0) = 7;
-    at<unsigned char*>(entry, 0x60) = new_buffer.data();
+    unsigned char* first = element(new_first, 21, element(new_second, 22, nullptr));
+    at<unsigned char*>(entry, 0x60) = first;
+    at<unsigned char*>(node0, 0x70) = new_items.data();
+    at<unsigned char*>(node0, 0x78) = new_items.data() + 5;
+    at<unsigned char*>(node0, 0x80) = new_items.data() + 8;
     check(e.state_hash() != before, "the hash sees a changed value");
     check(e.put_back(saved), "values go back");
+    check(e.put_back_containers(saved) == 0, "and every container's contents");
     check(at<int>(entry, 0x34) == 500 && at<int>(nodes.data() + 0x138, 0xB0) == 1001, "the old values");
-    check(at<unsigned char*>(entry, 0x60) == new_buffer.data(), "a rebuilt container keeps its new buffer");
-    check(e.state_hash() == before, "the hash ignores the container");
+    check(at<unsigned char*>(entry, 0x60) == first, "a list keeps its new elements");
+    check(at<int>(first, 0x8) == 11 && at<int>(new_second.data(), 0x8) == 12, "with the old values in them");
+    check(at<unsigned char*>(node0, 0x70) == new_items.data() && at<unsigned char*>(node0, 0x78) == new_items.data() + 3,
+          "a vector keeps its new buffer, with the old length");
+    check(new_items[0] == 1 && new_items[2] == 3, "and the old contents");
+    check(e.state_hash() == before, "the hash is as before");
 
-    // A heap pointer that changed in a field we do not know: nothing is written.
+    // A list of another length is not ours to change: it stays as the runs left it.
+    saved = e.take_state();
+    std::vector<unsigned char> lone;
+    at<unsigned char*>(entry, 0x60) = element(lone, 31, nullptr);
+    check(e.put_back(saved), "values go back");
+    check(e.put_back_containers(saved) == 1, "a list of another length stays");
+    check(at<int>(lone.data(), 0x8) == 31, "untouched");
+    at<unsigned char*>(entry, 0x60) = first;
+    // A vector too small for the old contents stays too.
+    saved = e.take_state();
+    std::vector<unsigned char> small(2, 0);
+    at<unsigned char*>(node0, 0x70) = small.data();
+    at<unsigned char*>(node0, 0x78) = small.data() + 1;
+    at<unsigned char*>(node0, 0x80) = small.data() + 2;
+    check(e.put_back(saved) && e.put_back_containers(saved) == 1, "a vector too small stays");
+    check(at<unsigned char*>(node0, 0x78) == small.data() + 1, "with its own length");
+    at<unsigned char*>(node0, 0x70) = nullptr;
+    at<unsigned char*>(node0, 0x78) = nullptr;
+    at<unsigned char*>(node0, 0x80) = nullptr;
+
+    // The transfer lists: out of the entries for the runs, then back, and the
+    // lists the runs built go to the game's clear.
+    {
+        std::vector<unsigned char> run_list;
+        const unsigned char* kept = at<unsigned char*>(entry, 0x60);
+        auto lists = e.take_lists();
+        check(lists.size() == 1 && at<unsigned char*>(entry, 0x60) == nullptr, "the lists are out of the entry for the runs");
+        at<unsigned char*>(entry, 0x60) = element(run_list, 41, nullptr);
+        g_freed.clear();
+        e.give_back_lists(lists, true);
+        check(at<unsigned char*>(entry, 0x60) == kept, "the old list is back");
+        check(g_freed.size() == 1 && g_freed[0] == run_list.data(), "the runs' list is freed by the game");
+        lists = e.take_lists();
+        at<unsigned char*>(entry, 0x60) = element(run_list, 42, nullptr);
+        g_freed.clear();
+        e.give_back_lists(lists, false);
+        check(at<unsigned char*>(entry, 0x60) == run_list.data(), "without a put back the runs' list stays");
+        check(g_freed.size() == 1 && g_freed[0] == kept, "and the old one is freed");
+        at<unsigned char*>(entry, 0x60) = first;  // the test's own list again
+    }
+
+    // Two ints that read like a heap address are still values: they go back.
+    saved = e.take_state();
+    const std::uint64_t pair_before = at<std::uint64_t>(entry, 0x28);
+    at<std::uint64_t>(entry, 0x28) = reinterpret_cast<std::uintptr_t>(nodes.data()) + 0x40;
+    check(e.put_back(saved), "a value slot never blocks, whatever it holds");
+    check(at<std::uint64_t>(entry, 0x28) == pair_before, "and it goes back");
+
+    // A pointer that changed in a field we do not know: nothing is written.
     saved = e.take_state();
     at<int>(entry, 0x34) = 901;
-    at<unsigned char*>(nodes.data(), 0xA8) = new_buffer.data();
+    at<unsigned char*>(nodes.data(), 0xA8) = new_items.data();
     check(!e.put_back(saved), "an unknown pointer blocks the put back");
     check(at<int>(entry, 0x34) == 901, "and nothing goes back");
 
-    // A buffer that moved: nothing is written.
+    // The manager's arrays the update fills again in the same buffers: gun counts
+    // per node and downstream flags per country and node.
     at<unsigned char*>(nodes.data(), 0xA8) = nullptr;
+    std::vector<int> guns{3, 0};
+    std::vector<unsigned char> flags(21, 0);  // not a multiple of 8
+    flags[20] = 1;
+    at<int*>(state.data(), 0x40 + 0x48) = guns.data();
+    at<int>(state.data(), 0x40 + 0x54) = 2;
+    for (std::size_t field : {0x88, 0x90, 0x98}) at<unsigned char*>(state.data(), 0x40 + field) = flags.data();
+    at<int>(state.data(), 0x40 + 0xA0) = static_cast<int>(flags.size());
+    const std::uint64_t with_manager = e.state_hash();
+    saved = e.take_state();
+    guns[1] = 5;
+    flags[20] = 0;
+    unsigned char* near_nodes = nodes.data() + 8;  // bytes that read like a heap pointer
+    std::memcpy(flags.data() + 8, &near_nodes, sizeof near_nodes);
+    check(e.state_hash() != with_manager, "the hash sees the manager's arrays");
+    check(e.put_back(saved), "flag bytes are values, not pointers");
+    check(guns[1] == 0 && flags[20] == 1 && flags[8] == 0, "the manager's arrays go back, the last byte too");
+    check(e.state_hash() == with_manager, "and hash as before");
+    at<int*>(state.data(), 0x40 + 0x48) = nullptr;
+    for (std::size_t field : {0x88, 0x90, 0x98}) at<unsigned char*>(state.data(), 0x40 + field) = nullptr;
+
+    // A buffer that moved: nothing is written.
     saved = e.take_state();
     std::vector<unsigned char> moved(entries[0]);
     at<unsigned char*>(nodes.data(), 0x18) = moved.data();

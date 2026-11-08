@@ -266,6 +266,7 @@ struct Lodestone : anvil::Plugin {
             estimate.monthly = host.function(sym::trade_monthly);
             estimate.value_modifier = host.function(sym::trade_value_modifier);
             estimate.unit_from_handle = host.function(sym::unit_from_handle);
+            estimate.entry_clear = host.function(sym::trade_entry_clear);
             estimate.pirates = reinterpret_cast<const int*>(host.game().image_base + host.value(sym::pirates_site, "pirates"));
             estimate.spoils_share =
                 reinterpret_cast<const int*>(host.game().image_base + host.value(sym::spoils_share_site, "spoils_share"));

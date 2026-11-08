@@ -109,37 +109,73 @@ income of each country in each node and the privateers' spoils, written to the s
 window reads, with no payment, no opinion change and no text on the map. The function that adds
 income to a country's next payment is hooked as well, and pays nothing during the runs.
 
-Before the first run Lodestone copies the nodes' running state: the node array, each node's
-country entries, steering shares and received values. After the second it writes back the values,
-if the runs left every one of those buffers where it was. The state is then what the month's
-update left, as if nobody had asked. Without that step, the original's, it is today's recompute.
+Before the first run Lodestone copies the trade state the update writes:
 
-Only values go back, never containers. The update rebuilds two containers in each country entry
-(`+0x60` and `+0x78`: two pointers and a size each) and two vectors in each node (`+0x28` and
-`+0x70`) in new heap buffers. Writing their old pointers back hands the game buffers it has freed,
-and the next update frees them again: the game exits with no crash report at the second estimate.
-Those fields stay as the runs left them. A changed value elsewhere that looks like a heap pointer
-(aligned, near the node array, not two ints with a low 0) blocks the whole put back, unless it
-points into one of the buffers above both before and after; the state is then today's recompute.
+- the node array, each node's country entries, steering shares and received values;
+- the trade manager's guns per node (`+0x48` and `+0x60`, an array of ints each, with its count
+  0xC further), which step 1 sums again from the fleets;
+- the trade manager's three flag arrays per country and node (`+0x88`, `+0x90`, `+0x98`, with
+  their size at `+0xA0`), which the update fills again in the same buffers from the day's
+  merchants and offices;
+- the contents of the containers the update empties and fills again: four vectors in each node
+  (`+0x28`, `+0x40`, `+0x70`, `+0x108`);
+- the two transfer lists of each country entry (`+0x60`, `+0x78`; two pointers and a size each,
+  an element is 0xC bytes of value, then previous, next and a deleted flag), which are taken out of
+  the entries as they are.
 
-The log line of each estimate has a hash of the values (without those containers) before, after
-the runs and now, and the offsets that changed. In the lab's test the hash after the put back was
-the hash before at every estimate, the first after a load included.
+After the second run it writes back the values, if the runs left every one of those buffers where
+it was. The state is then what the month's update left, as if nobody had asked. Without that step,
+the original's, it is today's recompute.
+
+Containers never go back by a pointer the game has freed. The update's clear of a country entry
+frees its two lists, and the update builds them again of new elements; writing the old pointers
+back hands the game freed memory, and the next update frees it again: the game exits with no crash
+report at the second estimate. So the lists are out of the entries during the runs, and the
+update's clear finds them empty. After the runs either the old lists go back into the entries and
+the lists the runs built are freed, or, when the values do not go back, the old lists are freed and
+the runs' lists stay. Freeing is the game's own clear of an entry (`trade_entry_clear`), called on a
+scratch entry that holds only the lists, so the game's allocator frees what it allocated. The
+lists' length may change between the month's update and today: a merchant sent or recalled in the
+month. A vector can grow into a new buffer; it gets its old contents in the buffer it has now if
+they fit its capacity, or stays as the runs left it, and the estimate counts as not put back.
+
+Which slots of a node, a country entry and a received value hold only values comes from the
+classes' layout in `eu4.exe`: ints, fixed points, flags, a date and the entry's trading policy, a
+pointer into a database that lives as long as the game. A change in any other slot is a pointer or
+a container Lodestone does not know, and it blocks the whole put back; the state is then today's
+recompute. An earlier check told pointers by their value and blocked the first estimate of each
+month: two ints read as one, a country's province power and its share of the node, looked like an
+address in the heap. The steering shares, flag arrays and gun arrays hold no pointers and are not
+checked.
+
+A country's daily update reads one of the flag arrays: whether the country has an office down the
+stream of a node it transfers trade from. That gives its transfer-home bonus. Before the manager's
+arrays went back, an estimate on the 14th left today's flags for the rest of the month, and in the
+lab's pair one country's bonus in the next save was 0.000 instead of 0.100.
+
+The log line of each estimate has a hash of the values and of the containers' contents before,
+after the runs and now, what changed, and how many containers changed and stayed. A slot that
+blocked the put back is named by its region and offset.
 
 The runs go through the update's entry, so Lodestone's own hook sees them. It passes them on
 without turning links and without counting them for the month's gate. Results are kept per fleet,
 node and list for the day.
 
-The runs may write outside the nodes too: the guns counted in step 1, the trading posts of step 2,
-anything else the update keeps in countries or fleets. Those are recomputed by the next month's
-update, but code that reads them between two months may see today's values after an estimate.
+The runs may still write outside that state. When the update resets a trading policy that is no
+longer valid, it sends the player a message, and the policy's setter takes the old policy's effect
+off the country and puts the default's on. The policy itself is in the country entry and goes back,
+but those effects on the country do not, until the month's update resets the policy again. The
+same holds for anything else the update keeps in countries or fleets. Code that reads such things between two
+months may see today's values after an estimate.
 
-So an estimate is not free of side effects. In the lab's pair (the same 1444 save and seed, with and
-without hovering two rows on the 14th of three months) the random stream, every link turned and
-every trade node in the save of 1 January 1445 were the same, but one country's transfer-home
-bonus was not (0.100 without hovering, 0.000 with). The game recomputes that bonus every day from
-the trade data. It probably reads the containers the put back leaves as the runs rebuilt them. The
-setting stays off by default and the plugin single-player.
+In the lab's pair on one save, five and a half months from 11 November 1444 with an estimate of two
+rows on the 14th of each month (12 estimates), every estimate put the state back: the hash after the
+put back equalled the hash before. The random draws, the turned links and the game's random log, apart
+from the blocks the runs add on the days of the estimates, were the same as in the run without
+estimates, and the monthly saves of March and April 1445 the same apart from the campaign's id and
+length. In the save of 1 February some AI countries' trading policies of that day were already in
+the run with estimates and only in the next save of the run without; the values and dates were the
+same.
 
 ## Saves and sessions
 
