@@ -3,4 +3,4 @@ tags={
 	"Utilities"
 }
 name="Lodestone - Trade Routes That Turn"
-supported_version="1.37.*"
+supported_version="v1.37.*.*"
