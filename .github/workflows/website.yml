@@ -44,7 +44,7 @@ jobs:
   # dispatch, so it posts nothing.
   notify-discord:
     if: github.event_name == 'release'
-    uses: happy-dwarf-team/.github/.github/workflows/discord-release.yml@443d7705d567e5474b8d34e13d867f55ff3aec19 # main
+    uses: happy-dwarf-team/.github/.github/workflows/discord-release.yml@9bbd8588a2c3c34d49d14bde1a8c08e57349ca11 # main
     permissions: {}
     with:
       tag: ${{ github.event.release.tag_name }}
