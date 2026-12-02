@@ -3,78 +3,42 @@
 An [Anvil](https://github.com/happy-dwarf-team/anvil) plugin for Europa Universalis IV 1.37.5 that
 makes trade links turn during a campaign. In the base game every link points the way its designers
 drew it. Here a link turns when its upstream node is much richer than its downstream one, and turns
-back when that stops being true. Single-player only.
+back when that stops being true.
+
+**Rules, settings and details: [docs/usage.md](docs/usage.md).**
+
+## What you get
+
+- Once a month a link turns when its upstream end has at least 1.5 times the value of its
+  downstream end, and goes back below 1.2 times.
+- At most one change a month, at most once in 24 months per link, at most 8 links turned at once.
+- No loops and no dead ends; the game's AI, merchants and map read the turned links.
+- An experimental income estimate in the fleet mission lists (off by default).
 
 ## Requirements
 
 - EU4 1.37.5 on Windows x64: Steam, or GOG 1.37.5.2.
 - Anvil 1.13 or newer.
+- Not released yet ([what was tested](docs/testing.md)).
 
-## What it does
+## Install
 
-- Once a month, before the game moves the month's trade value, Lodestone compares the two ends of
-  each link by their own trade value, the sum of what their provinces produce.
-- A link turns when its upstream end has at least 1.5 times the value of its downstream end. It
-  goes back below 1.2 times.
-- A node with less than 1 ducat of its own value has no say.
-- By default at most one link changes in a month, a link changes at most once in 24 months, and at
-  most 8 links are turned at once.
-- A link does not turn if it would make a loop, leave a node with no way out, or give an end node
-  of the base game a way out.
-- The game does the rest: value, steering, merchants, the AI, the map's arrows and the node window
-  all read the same links.
-
-## The income estimate (experimental, off by default)
-
-With **Real income in the fleet mission lists** on, the tooltip of a node in a fleet's Protect
-Trade and Privateer lists shows your whole monthly trade income and privateer spoils without and
-with that fleet there. The game's own number looks at the hovered node alone.
-
-Lodestone gets its number from two runs of the game's monthly trade update: one with the fleet on
-the mission, one without. Nobody is paid during these runs and links do not turn in them.
-Afterwards the trade nodes' values are put back as they were.
-
-This is a port of Accurate Trade Estimates from
-[europagiga](https://gitlab.com/gugepingping/europagiga) by guge, under its MIT license.
-
-## Settings
-
-| Setting | Default | |
-| --- | --- | --- |
-| `enabled` | on | Turn trade links |
-| `flip_ratio` | 1.5 | Turn a link at this ratio of its two ends' value |
-| `revert_ratio` | 1.2 | Turn it back below this ratio |
-| `cooldown_months` | 24 | Months between two changes of a link |
-| `max_flipped` | 8 | Most links turned at once |
-| `max_changes_per_month` | 1 | Most changes in one month |
-| `min_value` | 1.0 | Least own value for a node to count |
-| `log_flows` | off | One line per turned link in `anvil.log` each month |
-| `estimates` | off | The income estimate above |
-
-To turn it off during a campaign, switch off **Turn trade links** (`enabled`) in Anvil's settings:
-every turned link goes back at the next month. To turn it off for good, disable or remove the
-plugin in Anvil. It writes nothing to the game's files.
+Copy the release's `lodestone/` folder into `<EU4>/anvil/plugins/`
+([installing plugins](https://anvil.happydwarf.dev/docs/install-plugins/)).
 
 ## Limitations
 
-- **Single-player only.** `affects_gameplay = true`, so Anvil suspends Lodestone in ironman and
-  multiplayer. Lodestone also stays out of a hosted game with no other player yet. It adds no game
-  files, so it does not change the game's checksum.
-- **Saves.** A save needs nothing extra: the game already writes which node pushed value to which,
-  and Lodestone reads the turned links from that when the save loads. A save made with Lodestone
-  loads without it; links are then back to the base game's, and a merchant may steer down another
-  link than before. A merchant on a link that only exists while it is turned comes back on the
-  node's first link after any load.
-- **What stays as in the base game.** There is one network for all goods, and nodes stay where the
-  game has them. A merchant always steers out of its node; if its link turns away, it steers down
-  the node's first remaining link.
+- Single-player only: it changes the game (`affects_gameplay = true`), so Anvil suspends it in
+  ironman and multiplayer ([details](docs/usage.md#does-it-work-in-ironman-and-multiplayer)).
+- A save made with it loads without it, with the base game's links
+  ([saves](docs/usage.md#what-happens-to-my-saves)).
+- Its balance has not been played by a person.
 
-## What was tested
+## Help
 
-Lodestone is not released yet. It ran 13 years of a vanilla campaign (1444 to 1458) and 5 years
-from 1719 on Steam without a crash, and a short test on GOG, with saves and loads. Trade value
-stays balanced on the game's own numbers. Its balance has not been played by a person. The research
-behind it is in the lab, in `docs/dynamic-trade-research.md`.
+Ask in `#help-and-bugs` on the team's [Discord server](https://discord.happydwarf.dev/), or open a
+[bug report](https://github.com/happy-dwarf-team/lodestone/issues/new?template=bug_report.yml) with
+`anvil/anvil.log` of that start.
 
 ## Building
 
@@ -87,7 +51,13 @@ ctest --test-dir build -C Release
 cmake --build build --config Release --target lodestone-check
 ```
 
-[docs/game-trade.md](docs/game-trade.md) explains what Lodestone touches in the game.
+[CONTRIBUTING.md](CONTRIBUTING.md) has the checks; [docs/game-trade.md](docs/game-trade.md)
+explains what Lodestone touches in the game.
+
+## Thanks
+
+The income estimate is a port of Accurate Trade Estimates from
+[europagiga](https://gitlab.com/gugepingping/europagiga) by guge, under its MIT license.
 
 ## License
 
