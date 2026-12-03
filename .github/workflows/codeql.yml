@@ -7,6 +7,11 @@ name: codeql
 # Results go to Security -> Code scanning. Pushes and pull requests that
 # change only documentation, release files or the Workshop page skip it; the
 # weekly run still analyses main.
+#
+# GitHub offers code scanning to public repositories on every plan. While this
+# one is private, the analysis still runs but the results stay in the run's
+# artifacts instead of going up. Its token also needs actions: read in a
+# private repository, for the action to read the run it is in.
 
 on:
   push:
@@ -44,7 +49,18 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: github/codeql-action/init@9b3254085494b55a0f7c4c2b3d2d52cc712ce370 # v4.39.1
+      # A scheduled run carries no event payload, so github.event.repository is
+      # empty there and cannot say whether the repository is private.
+      - name: Repository visibility
+        id: visibility
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          private="$(gh api "repos/${GITHUB_REPOSITORY}" --jq .private)"
+          echo "private=${private}" >> "$GITHUB_OUTPUT"
+
+      - uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         with:
           languages: c-cpp
           build-mode: manual
@@ -56,7 +72,7 @@ jobs:
       - name: Build
         run: cmake --build build --config Release --target lodestone --parallel
 
-      - uses: github/codeql-action/analyze@9b3254085494b55a0f7c4c2b3d2d52cc712ce370 # v4.39.1
+      - uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         with:
           category: /language:c-cpp
           upload: never
@@ -81,10 +97,18 @@ jobs:
           with open(path, "w", encoding="utf-8") as f:
               json.dump(sarif, f)
 
-      - uses: github/codeql-action/upload-sarif@9b3254085494b55a0f7c4c2b3d2d52cc712ce370 # v4.39.1
+      - uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        if: ${{ steps.visibility.outputs.private != 'true' }}
         with:
           sarif_file: sarif-results/cpp.sarif
           category: /language:c-cpp
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ steps.visibility.outputs.private == 'true' }}
+        with:
+          name: codeql-c-cpp
+          path: sarif-results
+          if-no-files-found: error
 
   no-build:
     runs-on: ubuntu-latest
@@ -102,11 +126,31 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: github/codeql-action/init@9b3254085494b55a0f7c4c2b3d2d52cc712ce370 # v4.39.1
+      # A scheduled run carries no event payload, so github.event.repository is
+      # empty there and cannot say whether the repository is private.
+      - name: Repository visibility
+        id: visibility
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          private="$(gh api "repos/${GITHUB_REPOSITORY}" --jq .private)"
+          echo "private=${private}" >> "$GITHUB_OUTPUT"
+
+      - uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         with:
           languages: ${{ matrix.language }}
           build-mode: none
 
-      - uses: github/codeql-action/analyze@9b3254085494b55a0f7c4c2b3d2d52cc712ce370 # v4.39.1
+      - uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         with:
           category: /language:${{ matrix.language }}
+          upload: ${{ steps.visibility.outputs.private == 'true' && 'never' || 'always' }}
+          output: sarif-results
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ steps.visibility.outputs.private == 'true' }}
+        with:
+          name: codeql-${{ matrix.language }}
+          path: sarif-results
+          if-no-files-found: error
