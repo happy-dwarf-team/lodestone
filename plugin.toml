@@ -1,6 +1,6 @@
 id = "lodestone"
 name = "Lodestone"
-version = "0.0.0"         # release-please sets it in each release pull request
+version = "1.0.0"         # release-please sets it in each release pull request
 authors = ["Happy Dwarf Team"]
 description = "Trade links turn during a campaign: the richer end of a link starts to pull trade toward itself."
 api = 2
